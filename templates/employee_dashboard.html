@@ -1,0 +1,148 @@
+<!-- templates/employee_dashboard.html -->
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Employee Dashboard — Leave Mgr</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    body { background:#f7f9fc; }
+    .card-compact { border-radius:12px; }
+    .small-muted { color:#6c757d; font-size:.9rem; }
+  </style>
+</head>
+<body>
+  {% include 'nav.html' %}
+  <div class="container my-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <div>
+        <h2 class="mb-0">Employee Dashboard</h2>
+        <div class="small-muted">Demo mode — no login (employee_id=2)</div>
+      </div>
+      <div>
+        <a class="btn btn-outline-primary" href="/calendar"><i class="fa fa-calendar"></i> View Calendar</a>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <!-- Profile & balances -->
+      <div class="col-lg-4">
+        <div class="card card-compact p-4 shadow-sm">
+          <h5 id="emp-name">Employee</h5>
+          <p class="small-muted" id="emp-meta">Department — Manager</p>
+          <hr>
+          <h6 class="mb-3">Leave Balances</h6>
+          <div id="balances" class="list-group"></div>
+        </div>
+      </div>
+
+      <!-- Apply form -->
+      <div class="col-lg-8">
+        <div class="card p-4 shadow-sm">
+          <h5 class="mb-3">Apply for Leave</h5>
+          <form id="apply-form" class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">Leave type</label>
+              <select id="leave_type" class="form-select"></select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Start</label>
+              <input id="start_date" type="date" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">End</label>
+              <input id="end_date" type="date" class="form-control" required>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+              <button id="apply-btn" class="btn btn-primary w-100" type="submit">Apply</button>
+            </div>
+            <div class="col-12">
+              <div id="apply-message" class="mt-2"></div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Leave history -->
+        <div class="card mt-4 p-4 shadow-sm">
+          <h5 class="mb-3">My Leave History</h5>
+          <div id="history" class="table-responsive">
+            <table class="table table-striped">
+              <thead>
+                <tr><th>ID</th><th>Type</th><th>Start</th><th>End</th><th>Days</th><th>Status</th></tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const EMPLOYEE_ID = 3; // demo: Bob
+const API_BASE = "/api";
+
+async function loadProfile() {
+  // Get balances and user info via DB-backed API endpoints we have:
+  // We'll fetch leave-requests and derive minimal user info from seed data.
+  // For simplicity we query users through leave requests (or you can add /api/users later).
+  // Get balances via direct DB endpoint not implemented; instead query leave_balances via leave-requests mapping.
+  const resp = await fetch(API_BASE + "/leave-requests");
+  const data = await resp.json();
+  const historyRows = data.leave_requests.filter(l=>l.user_id===EMPLOYEE_ID);
+  const tbody = document.getElementById('history-body');
+  tbody.innerHTML = '';
+  historyRows.forEach(r=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r.id}</td><td>${r.leave_type_id}</td><td>${r.start_date}</td><td>${r.end_date}</td><td>${r.days}</td><td>${r.status}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function loadLeaveTypesAndBalances() {
+  // For now, we don't have /api/leave-types or /api/leave-balances endpoints.
+  // We'll call leave-requests to get types and leave balances from DB is not exposed.
+  // To keep UI neat, add two AJAX calls: one to get leave types (we'll implement lightweight GET /api/leave-types next if you want).
+  // For the demo, we'll hardcode type options matching seed data:
+  const types = [{id:1,name:'Casual'},{id:2,name:'Sick'}];
+  const sel = document.getElementById('leave_type');
+  sel.innerHTML = types.map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
+  // Show placeholder balances (you can replace with real /api/leave-balances later)
+  const balDiv = document.getElementById('balances');
+  balDiv.innerHTML = `<div class="small-muted">Casual: 12 (used 0)</div><div class="small-muted">Sick: 10 (used 0)</div>`;
+}
+
+document.getElementById('apply-form').addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const payload = {
+    user_id: EMPLOYEE_ID,
+    leave_type_id: parseInt(document.getElementById('leave_type').value),
+    start_date: document.getElementById('start_date').value,
+    end_date: document.getElementById('end_date').value
+  };
+  const msgEl = document.getElementById('apply-message');
+  msgEl.innerHTML = '<div class="text-muted">Submitting…</div>';
+  const res = await fetch(API_BASE + '/leave-requests', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const ans = await res.json();
+  if (res.status===201) {
+    msgEl.innerHTML = '<div class="alert alert-success py-2">Leave request created (pending).</div>';
+    loadProfile(); // refresh history
+  } else {
+    msgEl.innerHTML = `<div class="alert alert-danger py-2">Error: ${ans.error || JSON.stringify(ans)}</div>`;
+  }
+});
+
+window.addEventListener('DOMContentLoaded', async ()=>{
+  await loadLeaveTypesAndBalances();
+  await loadProfile();
+});
+</script>
+
+</body>
+</html>
